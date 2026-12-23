@@ -20,8 +20,21 @@
     />
     <script type="module" crossorigin src="/yuanyuan-zhuang/assets/index-CUfLGzpM.js"></script>
     <link rel="stylesheet" crossorigin href="/yuanyuan-zhuang/assets/index-DiQ0lbDU.css">
+    <style id="hero-vine-style">
+      /* 首页 hero 背景：欢迎页的树藤场景（sylva） */
+      .hero .hero-bg{ background:#4a4d44 !important; }
+      .hero .hero-bg iframe.hero-vine-frame{
+        position:absolute; inset:0; width:100%; height:100%;
+        border:0; display:block; z-index:1; background:#4a4d44;
+      }
+      .hero .hero-bg:after{
+        z-index:2;
+        background:linear-gradient(to top, var(--bg) 0%, #06100ecc 10%, transparent 30%) !important;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <script src="hero-vine.js"></script>
   </body>
 </html>
