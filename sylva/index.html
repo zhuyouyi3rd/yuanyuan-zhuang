@@ -1724,6 +1724,7 @@ window.__seek   = v => { clock = v; drawn = null; };
   'use strict';
 
   var REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var HERO_MODE = document.documentElement.classList.contains('vine-hero');
 
   /* ── pointer parallax ───────────────────────────────────────────────
      Every layer that carries a --pd gets .par; the loop writes the eased
@@ -1813,7 +1814,7 @@ window.__seek   = v => { clock = v; drawn = null; };
   var FAR_N  = { w:  780, left: -110, top: 600, aspect: 1600 /  757, z: -260 };
 
   var renderer, scene, camera;
-  var nearGroup, farGroup, motes, shadowMesh, glowMesh;
+  var nearGroup, farGroup, nearGroup2, farGroup2, motes, shadowMesh, glowMesh;
   var W = 1, H = 1, DIST = 1400;
   var poleTex = null;
   var scanning = false, scanT = 0, scanMax = 3000;
@@ -2162,6 +2163,24 @@ window.__seek   = v => { clock = v; drawn = null; };
 
   /* pointer in NDC, read by the moss shaders through a plane raycast */
   var ndc = { x: 10, y: 10 };
+
+  /* 仅场景模式：页面内容盖在 iframe 上，父页面会把指针位置转发进来 */
+  if (HERO_MODE) {
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.type === 'vine:pointer') {
+        var w = d.w || window.innerWidth, h = d.h || window.innerHeight;
+        pointer.x = (d.x / w) * 2 - 1;
+        pointer.y = (d.y / h) * 2 - 1;
+        ndc.x = pointer.x;
+        ndc.y = -pointer.y;
+      } else if (d.type === 'vine:pointerout') {
+        pointer.x = pointer.y = 0;
+        ndc.x = 10; ndc.y = 10;
+      }
+    });
+  }
 
   if (!window.THREE) { ready(); return; }
 
@@ -3437,6 +3456,12 @@ window.__seek   = v => { clock = v; drawn = null; };
       mouse: uMouseNear, mouseR: 1.20
     });
     scene.add(nearGroup);
+    if (HERO_MODE) {
+      /* 背景模式：在蝴蝶挂上去之前克隆一株，避免多出一只不会动的蝴蝶 */
+      nearGroup2 = nearGroup.clone(true);
+      scene.add(nearGroup2);
+      nearGroup2.traverse(function (o) { if (o.isLineSegments) wireMeshes.push(o); });
+    }
     if (!small) bf = buildButterfly(nearGroup, nearLimbs, nearGroup.userData.uni);
 
     /* ---- far ridge: same builder, pushed back and washed into the air.
@@ -3454,6 +3479,11 @@ window.__seek   = v => { clock = v; drawn = null; };
       mouse: uMouseFar, mouseR: 1.4
     });
     scene.add(farGroup);
+    if (HERO_MODE) {
+      farGroup2 = farGroup.clone(true);
+      scene.add(farGroup2);
+      farGroup2.traverse(function (o) { if (o.isLineSegments) wireMeshes.push(o); });
+    }
 
     buildAmbient();
     layout();
@@ -4189,20 +4219,30 @@ window.__seek   = v => { clock = v; drawn = null; };
     /* wider than the stage: grow the roots to cover, pinned at a landmark */
     var cover = Math.max(1, W / s.width);
 
-    function place(group, box, pinFx, pinFy, z) {
+    function place(group, box, pinFx, pinFy, z, flip) {
       var boxH = box.w / box.aspect;
       var scale = box.w * u * cover / BOXW;
       var k = (DIST - z) / DIST;                          /* undo the perspective shrink */
       var lx = (pinFx - 0.5) * BOXW, ly = (0.5 - pinFy) * (BOXW / box.aspect);
       var px = wx(box.left + pinFx * box.w), py = wy(box.top + pinFy * boxH);
       group.scale.setScalar(scale * k);
-      group.position.set((px - lx * scale) * k, (py - ly * scale) * k, z);
+      group.rotation.y = flip ? Math.PI : 0;
+      group.position.set((px + (flip ? lx : -lx) * scale) * k, (py - ly * scale) * k, z);
       return { x: px, y: py, s: scale, boxH: boxH * u * cover };
     }
 
     /* the near root pins at the arch's apex; the far one at its crest */
     place(nearGroup, A, 0.732, 0.06, 0);
     place(farGroup,  F, 0.410, 0.32, F.z);
+    if (HERO_MODE && nearGroup2 && farGroup2) {
+      if (narrow) {
+        place(nearGroup2, { w: 1040, left: -330, top: 760,  aspect: 2800 / 1377 }, 0.732, 0.06, -160, true);
+        place(farGroup2,  { w: 760,  left: 60,   top: 1010, aspect: 1600 / 757  }, 0.410, 0.32, -430, true);
+      } else {
+        place(nearGroup2, { w: 1500, left: -560, top: 40, aspect: 2800 / 1377 }, 0.732, 0.06, -160, true);
+        place(farGroup2,  { w: 1100, left: 720, top: 60,  aspect: 1600 / 757  }, 0.410, 0.32, -430, true);
+      }
+    }
 
     var aw = A.w * u * cover, ah = aw / A.aspect;
     var cx = wx(A.left + 0.5 * A.w), cy = wy(A.top + 0.5 * (A.w / A.aspect));
